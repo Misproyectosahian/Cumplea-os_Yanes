@@ -7,6 +7,8 @@ const photos = [
   { src: '/media/Image1.jpeg', alt: 'Yanes y su amigo en una selfie', note: 'Nosotros, tal cual' },
 ];
 
+const colorPalette = ['#ef6b62', '#f4b942', '#6c9b8f', '#d99aaf', '#2f3e46'];
+
 document.querySelector('#app').innerHTML = `
   <main class="page-shell">
     <div class="grain"></div>
@@ -62,24 +64,121 @@ document.querySelector('#app').innerHTML = `
     </section>
   </main>
   <div class="lightbox" role="dialog" aria-modal="true" aria-label="Vista ampliada del recuerdo" hidden><button class="close-lightbox" type="button" aria-label="Cerrar recuerdo">×</button><img src="" alt="" /><p></p></div>
+  <div class="floating-hearts" aria-hidden="true"></div>
+  <div class="heart-burst-layer" aria-hidden="true"></div>
   <canvas id="confetti" aria-hidden="true"></canvas>
 `;
+
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* corazones flotando de fondo, todo el rato */
+const floatingHeartsLayer = document.querySelector('.floating-hearts');
+const heartGlyphs = ['♥', '♡', '💕'];
+if (!prefersReducedMotion && floatingHeartsLayer) {
+  const heartCount = window.innerWidth < 700 ? 10 : 18;
+  for (let i = 0; i < heartCount; i++) {
+    const heart = document.createElement('span');
+    heart.className = 'floating-heart';
+    heart.textContent = heartGlyphs[Math.floor(Math.random() * heartGlyphs.length)];
+    heart.style.setProperty('--left', `${Math.random() * 100}%`);
+    heart.style.setProperty('--size', `${Math.random() * 1 + .7}rem`);
+    heart.style.setProperty('--dur', `${Math.random() * 10 + 12}s`);
+    heart.style.setProperty('--delay', `${Math.random() * -20}s`);
+    heart.style.setProperty('--drift', `${(Math.random() - .5) * 90}px`);
+    heart.style.setProperty('--fh-color', colorPalette[Math.floor(Math.random() * colorPalette.length)]);
+    floatingHeartsLayer.appendChild(heart);
+  }
+}
+
+/* las secciones se revelan al llegar a ellas con el scroll */
+const revealTargets = document.querySelectorAll('.reveal');
+if ('IntersectionObserver' in window) {
+  const revealObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) { entry.target.classList.add('in-view'); revealObserver.unobserve(entry.target); }
+    });
+  }, { threshold: .18, rootMargin: '0px 0px -8% 0px' });
+  revealTargets.forEach((target) => revealObserver.observe(target));
+} else {
+  revealTargets.forEach((target) => target.classList.add('in-view'));
+}
+
+/* leve inclinación 3D de la foto al mover el mouse */
+const photoFrame = document.querySelector('.photo-frame');
+if (photoFrame && !prefersReducedMotion && window.matchMedia('(hover: hover)').matches) {
+  const heroVisual = document.querySelector('.hero-visual');
+  heroVisual.addEventListener('mousemove', (event) => {
+    const bounds = heroVisual.getBoundingClientRect();
+    const px = (event.clientX - bounds.left) / bounds.width - .5;
+    const py = (event.clientY - bounds.top) / bounds.height - .5;
+    photoFrame.style.transform = `rotate(4deg) rotateX(${py * -12}deg) rotateY(${px * 14}deg)`;
+  });
+  heroVisual.addEventListener('mouseleave', () => { photoFrame.style.transform = 'rotate(4deg)'; });
+}
+
+/* leve paralaje de las formas de fondo al hacer scroll */
+if (!prefersReducedMotion) {
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => { document.documentElement.style.setProperty('--scroll', window.scrollY); ticking = false; });
+  });
+}
 
 const canvas = document.querySelector('#confetti');
 const context = canvas.getContext('2d');
 let particles = [];
-const colors = ['#ef6b62', '#f4b942', '#6c9b8f', '#d99aaf', '#2f3e46'];
+const shapes = ['rect', 'rect', 'circle', 'heart'];
 
 function resizeCanvas() { canvas.width = window.innerWidth * devicePixelRatio; canvas.height = window.innerHeight * devicePixelRatio; canvas.style.width = `${window.innerWidth}px`; canvas.style.height = `${window.innerHeight}px`; context.scale(devicePixelRatio, devicePixelRatio); }
 resizeCanvas(); window.addEventListener('resize', resizeCanvas);
+function drawHeart(ctx, size) { const s = size / 2; ctx.beginPath(); ctx.moveTo(0, s * .3); ctx.bezierCurveTo(s * .5, -s * .6, s * 1.2, s * .3, 0, s * 1.3); ctx.bezierCurveTo(-s * 1.2, s * .3, -s * .5, -s * .6, 0, s * .3); ctx.closePath(); ctx.fill(); }
 function celebrate() {
   const center = window.innerWidth / 2;
-  particles = Array.from({ length: 130 }, () => ({ x: center + (Math.random() - .5) * 140, y: window.innerHeight * .28, vx: (Math.random() - .5) * 14, vy: Math.random() * -11 - 4, size: Math.random() * 7 + 4, color: colors[Math.floor(Math.random() * colors.length)], rotation: Math.random() * 6, spin: (Math.random() - .5) * .2 }));
+  particles = Array.from({ length: 150 }, () => ({ x: center + (Math.random() - .5) * 140, y: window.innerHeight * .28, vx: (Math.random() - .5) * 14, vy: Math.random() * -11 - 4, size: Math.random() * 7 + 5, color: colorPalette[Math.floor(Math.random() * colorPalette.length)], shape: shapes[Math.floor(Math.random() * shapes.length)], rotation: Math.random() * 6, spin: (Math.random() - .5) * .2 }));
   requestAnimationFrame(renderConfetti);
+  spawnHeartBurst();
 }
-function renderConfetti() { context.clearRect(0, 0, window.innerWidth, window.innerHeight); particles = particles.filter(p => p.y < window.innerHeight + 30); particles.forEach(p => { p.x += p.vx; p.vy += .27; p.y += p.vy; p.rotation += p.spin; context.save(); context.translate(p.x, p.y); context.rotate(p.rotation); context.fillStyle = p.color; context.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * .65); context.restore(); }); if (particles.length) requestAnimationFrame(renderConfetti); }
+function renderConfetti() {
+  context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  particles = particles.filter(p => p.y < window.innerHeight + 30);
+  particles.forEach(p => {
+    p.x += p.vx; p.vy += .27; p.y += p.vy; p.rotation += p.spin;
+    context.save();
+    context.translate(p.x, p.y);
+    context.rotate(p.rotation);
+    context.fillStyle = p.color;
+    if (p.shape === 'heart') drawHeart(context, p.size);
+    else if (p.shape === 'circle') { context.beginPath(); context.arc(0, 0, p.size / 2, 0, Math.PI * 2); context.fill(); }
+    else context.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * .65);
+    context.restore();
+  });
+  if (particles.length) requestAnimationFrame(renderConfetti);
+}
 
-document.querySelectorAll('[data-celebrate]').forEach(button => button.addEventListener('click', () => { celebrate(); document.querySelector('#carta').scrollIntoView({ behavior: 'smooth' }); }));
+/* corazones que saltan por la pantalla al celebrar */
+function spawnHeartBurst() {
+  const layer = document.querySelector('.heart-burst-layer');
+  if (!layer) return;
+  const count = window.innerWidth < 700 ? 10 : 16;
+  for (let i = 0; i < count; i++) {
+    const heart = document.createElement('span');
+    heart.className = 'burst-heart';
+    heart.textContent = heartGlyphs[Math.floor(Math.random() * heartGlyphs.length)];
+    heart.style.setProperty('--bx', `${Math.random() * 80 + 10}%`);
+    heart.style.setProperty('--bdx', `${(Math.random() - .5) * 220}px`);
+    heart.style.setProperty('--brot', `${(Math.random() - .5) * 50}deg`);
+    heart.style.setProperty('--bsize', `${Math.random() * 1.1 + 1.1}rem`);
+    heart.style.setProperty('--bcolor', colorPalette[Math.floor(Math.random() * colorPalette.length)]);
+    heart.style.setProperty('--bdelay', `${Math.random() * .4}s`);
+    layer.appendChild(heart);
+    heart.addEventListener('animationend', () => heart.remove());
+  }
+}
+
+document.querySelector('.primary-button').addEventListener('click', () => { celebrate(); document.querySelector('#carta').scrollIntoView({ behavior: 'smooth' }); });
+document.querySelector('.celebrate-button').addEventListener('click', () => celebrate());
 const lightbox = document.querySelector('.lightbox'); const lightboxImage = lightbox.querySelector('img'); const lightboxText = lightbox.querySelector('p');
 document.querySelectorAll('[data-photo]').forEach(button => button.addEventListener('click', () => { const photo = photos[button.dataset.photo]; lightboxImage.src = photo.src; lightboxImage.alt = photo.alt; lightboxText.textContent = photo.note; lightbox.hidden = false; }));
 function closeLightbox() { lightbox.hidden = true; lightboxImage.src = ''; }
